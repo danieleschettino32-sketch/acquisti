@@ -55,6 +55,18 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(320px,
 .sec-confirm .btn{min-height:36px;padding:0 12px}
 .newsec{display:flex;gap:6px;margin-top:8px}
 .newsec .btn{flex:none}
+.rooms{display:flex;flex-direction:column;gap:8px}
+.rooms-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.rooms-head a{color:var(--muted);text-transform:none;letter-spacing:0;font-weight:400;font-size:11px}
+.room-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:600px){.room-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.room{position:relative;aspect-ratio:4/3;max-width:100%;border:0;padding:0;border-radius:12px;overflow:hidden;cursor:pointer;background:var(--surface-2);text-align:left;color:#fff}
+.room img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.room::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,12,20,.82) 0%,rgba(8,12,20,.25) 55%,rgba(8,12,20,0) 100%)}
+.room .lbl{position:absolute;left:10px;right:10px;bottom:8px;z-index:1;display:flex;flex-direction:column;gap:1px}
+.room .lbl b{font-size:15px;font-weight:650;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.room .lbl span{font-size:12px;opacity:.9;font-variant-numeric:tabular-nums}
+.room[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:2px}
 .drawer hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 .iconbtn{background:transparent;border:0;padding:8px;margin:-8px;border-radius:8px;cursor:pointer;color:inherit;display:inline-flex}
 .iconbtn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -148,6 +160,7 @@ dialog::backdrop{background:rgba(5,10,20,.5)}
 
 <main>
   <div class="wrap">
+    <section class="rooms" id="roomsArea" aria-label="Ambienti della casa" hidden></section>
     <form class="card add" id="addForm" autocomplete="off">
       <label for="urlInput">Aggiungi un acquisto</label>
       <div class="row">
@@ -194,6 +207,7 @@ dialog::backdrop{background:rgba(5,10,20,.5)}
       <div class="field"><label for="fDate">Data acquisto</label><input type="date" id="fDate" required></div>
     </div>
     <div class="field"><label for="fSection">Sezione</label><select id="fSection"></select></div>
+    <div class="field" id="fRoomField" hidden><label for="fRoom">Ambiente</label><select id="fRoom"></select></div>
     <div class="field"><label for="fStore">Negozio</label><input type="text" id="fStore" list="storeList"><datalist id="storeList"></datalist></div>
     <div class="field"><label for="fImage">Link immagine (facoltativo)</label><input type="url" id="fImage" placeholder="https://…"></div>
     <div class="field"><label for="fUrl">Link prodotto</label><input type="url" id="fUrl" placeholder="https://…"></div>
@@ -432,9 +446,9 @@ async function fetchProduct(url){
 
 // ---------- UI ----------
 const $ = id => document.getElementById(id);
-const state = { period: "all", q: "", store: "", sort: "date-desc", section: "", editing: null };
+const state = { period: "all", q: "", store: "", sort: "date-desc", section: "", room: "", editing: null };
 try{ Object.assign(state, JSON.parse(localStorage.getItem("acquisti.ui")) || {}); state.editing = null; }catch(e){}
-function saveUi(){ try{ localStorage.setItem("acquisti.ui", JSON.stringify({period:state.period,store:state.store,sort:state.sort,section:state.section})); }catch(e){} }
+function saveUi(){ try{ localStorage.setItem("acquisti.ui", JSON.stringify({period:state.period,store:state.store,sort:state.sort,section:state.section,room:state.room})); }catch(e){} }
 
 function inPeriod(dateStr){
   if (state.period === "all") return true;
@@ -446,7 +460,21 @@ function inPeriod(dateStr){
 }
 const PERIOD_LABEL = {all:"tutti", month:"questo mese", lastmonth:"mese scorso", year:"quest'anno"};
 
-function inSection(it){ return !state.section || it.section === state.section; }
+const HOME = "Casa";
+const UNS = id => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=640&h=480&q=70`;
+const ROOMS = [
+  {id:"", name:"Tutta la casa", img:"photo-1600596542815-ffad4c1539a9"},
+  {id:"soggiorno", name:"Soggiorno", img:"photo-1583847268964-b28dc8f51f92"},
+  {id:"cucina", name:"Cucina", img:"photo-1556911220-bff31c812dba"},
+  {id:"camera", name:"Camera da letto", img:"photo-1560185893-a55cbc8c57e8"},
+  {id:"bagno", name:"Bagno", img:"photo-1584622650111-993a426fbf0a"},
+  {id:"gaming", name:"Gaming room", img:"photo-1616588589676-62b3bd4ff6d2"},
+  {id:"giardino", name:"Giardino", img:"photo-1591857177580-dc82b9ac4e1e"},
+  {id:"balconi", name:"Balconi e terrazzi", img:"photo-1560448205-d82bf18b9bcf"},
+];
+const roomName = id => (ROOMS.find(r=>r.id===id)||{}).name || "";
+function inHome(){ return state.section === HOME; }
+function inSection(it){ return (!state.section || it.section === state.section) && (!inHome() || !state.room || it.room === state.room); }
 function filtered(){
   const q = state.q.trim().toLowerCase();
   let out = items.filter(it => inSection(it) && inPeriod(it.date)
@@ -477,7 +505,9 @@ function letterThumb(it, cls){ const d = document.createElement("div"); d.classN
 
 function render(){
   if (state.section && !sections.includes(state.section)) state.section = "";
-  $("pageTitle").textContent = state.section || "I miei acquisti";
+  if (!inHome()) state.room = "";
+  $("pageTitle").textContent = inHome() && state.room ? `Casa · ${roomName(state.room)}` : (state.section || "I miei acquisti");
+  renderRooms();
   document.querySelector('label[for="urlInput"]').textContent = state.section ? `Aggiungi un acquisto in ${state.section}` : "Aggiungi un acquisto";
   renderSections();
   // chips & selects
@@ -508,7 +538,7 @@ function render(){
   area.replaceChildren();
   if (state.section && !items.some(inSection)){
     const d = document.createElement("div"); d.className = "card empty";
-    const st = document.createElement("strong"); st.textContent = `Nessun acquisto in ${state.section}`;
+    const st = document.createElement("strong"); st.textContent = `Nessun acquisto in ${inHome() && state.room ? roomName(state.room) : state.section}`;
     d.append(st, "Gli acquisti che aggiungi mentre sei in questa sezione finiscono qui. Puoi anche spostarne uno esistente dalla sua scheda.");
     area.append(d); return;
   }
@@ -585,7 +615,7 @@ $("addForm").addEventListener("submit", async e=>{
     currency: (got && got.currency) || "EUR",
     image: (got && got.image) || "",
     store: STORE_NAMES[host] || (got && got.store && got.store.length <= 30 ? got.store : "") || storeFromHost(host),
-    date: today(), section: state.section
+    date: today(), section: state.section, room: inHome() ? state.room : ""
   };
   if (draft.store && draft.name){
     // drop a trailing " - IKEA Italia" / " | Zalando" style suffix
@@ -599,7 +629,7 @@ $("addForm").addEventListener("submit", async e=>{
 });
 $("manualBtn").addEventListener("click", ()=>{
   const url = normalizeUrl($("urlInput").value);
-  openEdit({id:null, url, name: url ? nameFromUrl(url) : "", price:null, currency:"EUR", image:"", store: url ? storeFromHost(hostOf(url)) : "", date: today(), section: state.section}, true);
+  openEdit({id:null, url, name: url ? nameFromUrl(url) : "", price:null, currency:"EUR", image:"", store: url ? storeFromHost(hostOf(url)) : "", date: today(), section: state.section, room: inHome() ? state.room : ""}, true);
 });
 
 // ---------- edit dialog ----------
@@ -614,6 +644,9 @@ function openEdit(it, isNew){
   const opts = [...sections]; if (it.section && !opts.includes(it.section)) opts.push(it.section);
   fs.replaceChildren(new Option("Nessuna sezione",""), ...opts.map(x=>new Option(x,x)));
   fs.value = it.section || "";
+  $("fRoom").replaceChildren(new Option("Nessun ambiente",""), ...ROOMS.filter(r=>r.id).map(r=>new Option(r.name,r.id)));
+  $("fRoom").value = it.room || "";
+  $("fRoomField").hidden = fs.value !== HOME;
   $("fImage").value = it.image || ""; $("fUrl").value = it.url || "";
   $("fPrice").previousElementSibling.textContent = it.currency && it.currency!=="EUR" ? `Prezzo (${it.currency})` : "Prezzo (€)";
   updatePreview();
@@ -641,7 +674,7 @@ $("editForm").addEventListener("submit", e=>{
   const rec = {
     id: ed.id || uid(), created: ed.created || Date.now(),
     name: $("fName").value.trim(), price, currency: ed.currency || "EUR",
-    date: $("fDate").value || today(), store: $("fStore").value.trim(), section: $("fSection").value,
+    date: $("fDate").value || today(), store: $("fStore").value.trim(), section: $("fSection").value, room: $("fSection").value === HOME ? $("fRoom").value : "",
     image: /^https?:\/\//i.test($("fImage").value.trim()) ? $("fImage").value.trim() : "",
     url: /^https?:\/\//i.test($("fUrl").value.trim()) ? $("fUrl").value.trim() : ""
   };
@@ -682,8 +715,8 @@ $("menuClose").addEventListener("click", ()=>$("menuDlg").close());
 $("expJson").addEventListener("click", ()=> download(`acquisti-${today()}.json`, JSON.stringify({app:"acquisti", version:1, exported:new Date().toISOString(), sections, items}, null, 2), "application/json"));
 $("expCsv").addEventListener("click", ()=>{
   const esc = v => `"${String(v??"").replace(/"/g,'""')}"`;
-  const rows = [["Data","Nome","Sezione","Negozio","Prezzo","Valuta","Link"].map(esc).join(";")];
-  [...items].sort((a,b)=>a.date<b.date?-1:1).forEach(i=>rows.push([i.date,i.name,i.section||"",i.store,i.price==null?"":String(i.price).replace(".",","),i.currency||"EUR",i.url].map(esc).join(";")));
+  const rows = [["Data","Nome","Sezione","Ambiente","Negozio","Prezzo","Valuta","Link"].map(esc).join(";")];
+  [...items].sort((a,b)=>a.date<b.date?-1:1).forEach(i=>rows.push([i.date,i.name,i.section||"",roomName(i.room),i.store,i.price==null?"":String(i.price).replace(".",","),i.currency||"EUR",i.url].map(esc).join(";")));
   download(`acquisti-${today()}.csv`, "﻿"+rows.join("\r\n"), "text/csv");
 });
 $("impFile").addEventListener("change", async e=>{
@@ -695,7 +728,7 @@ $("impFile").addEventListener("change", async e=>{
     const have = new Set(items.map(i=>i.id)); let n = 0;
     for (const r of arr){
       if (!r || typeof r !== "object" || !r.date) continue;
-      const rec = {id: String(r.id||uid()), created: r.created||Date.now(), name: String(r.name||""), price: parsePrice(r.price), currency: String(r.currency||"EUR").slice(0,3), date: String(r.date).slice(0,10), store: String(r.store||""), section: String(r.section||""), image: /^https?:\/\//.test(r.image||"")?r.image:"", url: /^https?:\/\//.test(r.url||"")?r.url:""};
+      const rec = {id: String(r.id||uid()), created: r.created||Date.now(), name: String(r.name||""), price: parsePrice(r.price), currency: String(r.currency||"EUR").slice(0,3), date: String(r.date).slice(0,10), store: String(r.store||""), section: String(r.section||""), room: ROOMS.some(x=>x.id && x.id===r.room) ? r.room : "", image: /^https?:\/\//.test(r.image||"")?r.image:"", url: /^https?:\/\//.test(r.url||"")?r.url:""};
       if (have.has(rec.id)) continue; items.push(rec); have.add(rec.id); n++;
     }
     for (const r of arr){ if (r && r.section && !sections.includes(String(r.section))) sections.push(String(r.section)); }
@@ -704,6 +737,34 @@ $("impFile").addEventListener("change", async e=>{
   }catch(err){ toast("File non valido: scegli un backup esportato da questa app"); }
   e.target.value = "";
 });
+
+// ---------- rooms (Casa) ----------
+$("fSection").addEventListener("change", ()=>{ $("fRoomField").hidden = $("fSection").value !== HOME; });
+function renderRooms(){
+  const box = $("roomsArea");
+  box.hidden = !inHome();
+  if (box.hidden){ box.replaceChildren(); return; }
+  const homeItems = items.filter(i=>i.section===HOME);
+  const head = document.createElement("div"); head.className = "rooms-head";
+  const t = document.createElement("span"); t.textContent = "Ambienti";
+  const cr = document.createElement("a"); cr.href = "https://unsplash.com/"; cr.target = "_blank"; cr.rel = "noopener"; cr.textContent = "Foto: Unsplash";
+  head.append(t, cr);
+  const grid = document.createElement("div"); grid.className = "room-grid";
+  for (const r of ROOMS){
+    const list = r.id ? homeItems.filter(i=>i.room===r.id) : homeItems;
+    const b = document.createElement("button"); b.type = "button"; b.className = "room";
+    b.setAttribute("aria-pressed", String(state.room === r.id));
+    const img = document.createElement("img"); img.alt = ""; img.loading = "lazy"; img.src = UNS(r.img);
+    img.onerror = () => img.remove();
+    const l = document.createElement("span"); l.className = "lbl";
+    const n = document.createElement("b"); n.textContent = r.name;
+    const c = document.createElement("span"); c.textContent = list.length ? `${list.length} · ${eur.format(sumEur(list))}` : "Nessun acquisto";
+    l.append(n, c); b.append(img, l);
+    b.addEventListener("click", ()=>{ state.room = r.id; saveUi(); render(); });
+    grid.append(b);
+  }
+  box.replaceChildren(head, grid);
+}
 
 // ---------- sections menu ----------
 let secPendingDelete = null;
@@ -716,7 +777,7 @@ function renderSections(){
     const b = document.createElement("b"); b.textContent = label;
     const sp = document.createElement("span"); sp.textContent = `${list.length} · ${eur.format(sumEur(list))}`;
     go.append(b, sp);
-    go.addEventListener("click", ()=>{ state.section = value; secPendingDelete = null; saveUi(); render(); $("navDlg").close(); window.scrollTo(0,0); });
+    go.addEventListener("click", ()=>{ state.section = value; state.room = ""; secPendingDelete = null; saveUi(); render(); $("navDlg").close(); window.scrollTo(0,0); });
     r.append(go);
     if (deletable){
       const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "×";

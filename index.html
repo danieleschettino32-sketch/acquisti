@@ -121,6 +121,7 @@ dialog::backdrop{background:rgba(5,10,20,.5)}
 .preview .thumb{width:72px;height:72px}
 .field{display:flex;flex-direction:column;gap:4px}
 .field label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.field label.btn{text-transform:none;letter-spacing:0;font-size:15px;color:var(--fg);font-weight:600;flex:none}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid2>*{min-width:0}
 .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
@@ -209,7 +210,12 @@ dialog::backdrop{background:rgba(5,10,20,.5)}
     <div class="field"><label for="fSection">Sezione</label><select id="fSection"></select></div>
     <div class="field" id="fRoomField" hidden><label for="fRoom">Ambiente</label><select id="fRoom"></select></div>
     <div class="field"><label for="fStore">Negozio</label><input type="text" id="fStore" list="storeList"><datalist id="storeList"></datalist></div>
-    <div class="field"><label for="fImage">Link immagine (facoltativo)</label><input type="url" id="fImage" placeholder="https://…"></div>
+    <div class="field"><label for="fImage">Foto del prodotto (facoltativa)</label>
+      <div class="row"><input type="text" id="fImage" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Link dell'immagine, oppure scegli una foto">
+        <label class="btn ghost" for="fPhoto" style="display:inline-flex;align-items:center">Scegli foto</label></div>
+      <input type="file" id="fPhoto" accept="image/*" hidden>
+      <p class="hint" id="photoHint" style="font-size:12px">Puoi anche copiare un'immagine dal sito e incollarla qui.</p>
+    </div>
     <div class="field"><label for="fUrl">Link prodotto</label><input type="url" id="fUrl" placeholder="https://…"></div>
     <div class="confirm" id="delConfirm" hidden>Eliminare questo acquisto? <button type="button" class="btn danger" id="delYes">Elimina</button><button type="button" class="btn ghost" id="delNo">Annulla</button></div>
     <div class="actions">
@@ -648,7 +654,7 @@ $("addForm").addEventListener("submit", async e=>{
     const parts = draft.name.split(/\s+[|\-–—:]\s+/);
     if (parts.length > 1 && parts[parts.length-1].toLowerCase().includes(draft.store.toLowerCase())) draft.name = parts.slice(0,-1).join(" - ");
   }
-  if (!got) setStatus("Il sito non ha permesso di leggere la pagina. Ho compilato quello che si ricava dal link: controlla nome e prezzo.", true);
+  if (!got) setStatus("Il sito non ha permesso di leggere la pagina. Ho compilato quello che si ricava dal link: aggiungi il prezzo e, se vuoi, una foto con «Scegli foto».", true);
   else if (got.price == null) setStatus("Prezzo non trovato sulla pagina: inseriscilo tu.", true);
   else if (got.vatAdded) setStatus(`Amazon ha mostrato il prezzo senza IVA: ho aggiunto il ${got.vatAdded}%. Controlla che corrisponda.`, true);
   else setStatus("");
@@ -674,7 +680,8 @@ function openEdit(it, isNew){
   $("fRoom").replaceChildren(new Option("Nessun ambiente",""), ...ROOMS.filter(r=>r.id).map(r=>new Option(r.name,r.id)));
   $("fRoom").value = it.room || "";
   $("fRoomField").hidden = fs.value !== HOME;
-  $("fImage").value = it.image || ""; $("fUrl").value = it.url || "";
+  state.editing.photo = /^data:image\//.test(it.image||"") ? it.image : "";
+  $("fImage").value = state.editing.photo ? "Foto dal telefono" : (it.image || ""); $("fUrl").value = it.url || "";
   $("fPrice").previousElementSibling.textContent = it.currency && it.currency!=="EUR" ? `Prezzo (${it.currency})` : "Prezzo (€)";
   updatePreview();
   $("delBtn").hidden = state.editing.isNew; $("delConfirm").hidden = true;
@@ -682,7 +689,7 @@ function openEdit(it, isNew){
   if (!it.name) $("fName").focus(); else if (it.price==null) $("fPrice").focus();
 }
 function updatePreview(){
-  const it = {name:$("fName").value, store:$("fStore").value, image:$("fImage").value.trim()};
+  const it = {name:$("fName").value, store:$("fStore").value, image: imageFromForm()};
   $("editThumb").replaceWith(Object.assign(thumbEl(it), {id:"editThumb"}));
   const u = $("fUrl").value.trim();
   const src = $("editSrc"); src.replaceChildren();
@@ -690,6 +697,36 @@ function updatePreview(){
   else src.textContent = "Nessun link al prodotto";
 }
 ["fImage","fUrl","fName","fStore"].forEach(id=>$(id).addEventListener("change", updatePreview));
+function imageFromForm(){
+  const v = $("fImage").value.trim();
+  if (state.editing && state.editing.photo && v === "Foto dal telefono") return state.editing.photo;
+  return /^https?:\/\//i.test(v) ? v : "";
+}
+// Shrinks a picked or pasted photo to a small JPEG so hundreds fit in the phone's storage
+function shrinkImage(file){
+  return new Promise((res, rej)=>{
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = ()=>{
+      const max = 360, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); rej(); };
+    img.src = url;
+  });
+}
+async function usePhoto(file){
+  if (!file || !/^image\//.test(file.type) || !state.editing) return;
+  try{ state.editing.photo = await shrinkImage(file); $("fImage").value = "Foto dal telefono"; updatePreview(); }
+  catch(e){ toast("Non riesco ad aprire questa immagine"); }
+}
+$("fPhoto").addEventListener("change", e=>{ usePhoto(e.target.files[0]); e.target.value = ""; });
+$("editForm").addEventListener("paste", e=>{
+  const f = [...(e.clipboardData && e.clipboardData.files || [])].find(x=>/^image\//.test(x.type));
+  if (f){ e.preventDefault(); usePhoto(f); }
+});
+$("fImage").addEventListener("input", ()=>{ if (state.editing && $("fImage").value !== "Foto dal telefono") state.editing.photo = ""; });
 function closeEdit(){ state.editing = null; dlg.close ? dlg.close() : dlg.removeAttribute("open"); }
 $("cancelBtn").addEventListener("click", closeEdit);
 $("editForm").addEventListener("submit", e=>{
@@ -702,7 +739,7 @@ $("editForm").addEventListener("submit", e=>{
     id: ed.id || uid(), created: ed.created || Date.now(),
     name: $("fName").value.trim(), price, currency: ed.currency || "EUR",
     date: $("fDate").value || today(), store: $("fStore").value.trim(), section: $("fSection").value, room: $("fSection").value === HOME ? $("fRoom").value : "",
-    image: /^https?:\/\//i.test($("fImage").value.trim()) ? $("fImage").value.trim() : "",
+    image: imageFromForm(),
     url: /^https?:\/\//i.test($("fUrl").value.trim()) ? $("fUrl").value.trim() : ""
   };
   const i = items.findIndex(x=>x.id===rec.id);
@@ -755,7 +792,7 @@ $("impFile").addEventListener("change", async e=>{
     const have = new Set(items.map(i=>i.id)); let n = 0;
     for (const r of arr){
       if (!r || typeof r !== "object" || !r.date) continue;
-      const rec = {id: String(r.id||uid()), created: r.created||Date.now(), name: String(r.name||""), price: parsePrice(r.price), currency: String(r.currency||"EUR").slice(0,3), date: String(r.date).slice(0,10), store: String(r.store||""), section: String(r.section||""), room: ROOMS.some(x=>x.id && x.id===r.room) ? r.room : "", image: /^https?:\/\//.test(r.image||"")?r.image:"", url: /^https?:\/\//.test(r.url||"")?r.url:""};
+      const rec = {id: String(r.id||uid()), created: r.created||Date.now(), name: String(r.name||""), price: parsePrice(r.price), currency: String(r.currency||"EUR").slice(0,3), date: String(r.date).slice(0,10), store: String(r.store||""), section: String(r.section||""), room: ROOMS.some(x=>x.id && x.id===r.room) ? r.room : "", image: /^(https?:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(r.image||"")?r.image:"", url: /^https?:\/\//.test(r.url||"")?r.url:""};
       if (have.has(rec.id)) continue; items.push(rec); have.add(rec.id); n++;
     }
     for (const r of arr){ if (r && r.section && !sections.includes(String(r.section))) sections.push(String(r.section)); }

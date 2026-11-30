@@ -340,7 +340,7 @@ function offerPrice(offers){
     if (!o) continue;
     const p = o.price ?? o.lowPrice ?? o.highPrice ?? (o.priceSpecification && first(o.priceSpecification).price);
     const cur = o.priceCurrency || (o.priceSpecification && first(o.priceSpecification).priceCurrency);
-    if (p != null && p !== "") return {price: parsePrice(p), currency: cur};
+    if (p != null && p !== "" && parsePrice(p) > 0) return {price: parsePrice(p), currency: cur};
     if (o.offers){ const r = offerPrice(o.offers); if (r.price != null) return r; }
   }
   return {};
@@ -388,8 +388,17 @@ function extract(html, url){
   }
   // Amazon-ish fallbacks
   if (r.price == null){
-    const el = doc.querySelector("#corePrice_feature_div .a-offscreen, #corePriceDisplay_desktop_feature_div .a-offscreen, .a-price .a-offscreen, #priceblock_ourprice, #priceblock_dealprice");
-    if (el) r.price = parsePrice(el.textContent);
+    // Amazon: the price you pay first, then other known price boxes
+    const sels = ["#twister-plus-price-data-price", "#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen", ".priceToPay .a-offscreen",
+      "#corePrice_feature_div .a-offscreen", "#corePriceDisplay_desktop_feature_div .a-offscreen", "#tp_price_block_total_price_ww .a-offscreen",
+      "#priceblock_ourprice", "#priceblock_dealprice", "#apex_desktop .a-price .a-offscreen", "[itemprop=lowPrice]", "[data-price-amount]"];
+    for (const sel of sels){
+      for (const el of doc.querySelectorAll(sel)){
+        const p = parsePrice(el.getAttribute("value") || el.getAttribute("content") || el.getAttribute("data-price-amount") || el.textContent);
+        if (p) { r.price = p; break; }
+      }
+      if (r.price) break;
+    }
   }
   if (!r.name){ const t = doc.querySelector("#productTitle, h1"); if (t) r.name = t.textContent.trim(); }
   if (!r.name && doc.title) r.name = doc.title.trim();
@@ -398,6 +407,7 @@ function extract(html, url){
   r.name = cleanName(r.name, r.store);
   r.image = absUrl(r.image, url);
   if (r.currency) r.currency = String(r.currency).toUpperCase().slice(0,3);
+  if (!(r.price > 0) || r.price > 1000000) r.price = null;   // 0 = out of stock / no price
   return r;
 }
 function cleanName(name, store){
@@ -410,15 +420,16 @@ function cleanName(name, store){
   return n.slice(0,200);
 }
 function looksBlocked(html){
-  return !html || html.length < 400 || /captcha|robot check|are you a human|access denied|enable javascript|cf-chl|just a moment|impossibile trovare la pagina|pagina non trovata|page not found|404 not found/i.test(html.slice(0,6000));
+  if (!html || html.length < 400) return true;
+  // bot walls are small pages; big product pages may mention "captcha" in scripts, so only scan the head of those
+  const sample = html.length < 100000 ? html : html.slice(0, 8000);
+  return /captcha|robot check|are you a human|verify you are human|attention required|access denied|enable javascript and cookies|_?cf_chl|just a moment\.\.\.|impossibile trovare la pagina|pagina non trovata|page not found|404 not found/i.test(sample);
 }
 
 // Relays that fetch the product page for us (browsers can't read other sites directly). Tried in order.
 const esc = v => String(v||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
 const RELAYS = [
   [u => fetch("https://r.jina.ai/" + u, {headers: {"X-Return-Format": "html"}}).then(okText), 30000],
-  [u => fetch("https://api.allorigins.win/get?url=" + encodeURIComponent(u)).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>j.contents||""), 12000],
-  [u => fetch("https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u)).then(okText), 12000],
   // metadata only (title, image, site): no price, but better than nothing
   [u => fetch("https://api.microlink.io/?url=" + encodeURIComponent(u)).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>{
       const d = j && j.data || {};

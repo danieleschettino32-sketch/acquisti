@@ -8,4 +8,4 @@ App web installabile (PWA) per tenere traccia degli acquisti: incolli il link di
 
 Per installarla: apri il sito dal telefono, poi in Safari Condividi > "Aggiungi alla schermata Home" (su Android, menu > "Installa app").
 
-La lettura delle pagine passa da servizi pubblici CORS (corsproxy.io, allorigins, codetabs), che vedono il link del prodotto.
+La lettura delle pagine passa da servizi pubblici CORS (r.jina.ai, allorigins, codetabs, microlink), che vedono il link del prodotto.

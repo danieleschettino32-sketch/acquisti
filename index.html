@@ -357,23 +357,30 @@ function cleanName(name, store){
   return n.slice(0,200);
 }
 function looksBlocked(html){
-  return !html || html.length < 400 || /captcha|robot check|are you a human|access denied|enable javascript|cf-chl|just a moment/i.test(html.slice(0,6000));
+  return !html || html.length < 400 || /captcha|robot check|are you a human|access denied|enable javascript|cf-chl|just a moment|impossibile trovare la pagina|pagina non trovata|page not found|404 not found/i.test(html.slice(0,6000));
 }
 
-// CORS-friendly relays, tried in order. Each returns raw HTML text.
+// Relays that fetch the product page for us (browsers can't read other sites directly). Tried in order.
+const esc = v => String(v||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
 const RELAYS = [
-  u => fetch("https://corsproxy.io/?url=" + encodeURIComponent(u)).then(okText),
-  u => fetch("https://api.allorigins.win/get?url=" + encodeURIComponent(u)).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>j.contents||""),
-  u => fetch("https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u)).then(okText),
+  [u => fetch("https://r.jina.ai/" + u, {headers: {"X-Return-Format": "html"}}).then(okText), 30000],
+  [u => fetch("https://api.allorigins.win/get?url=" + encodeURIComponent(u)).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>j.contents||""), 12000],
+  [u => fetch("https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u)).then(okText), 12000],
+  // metadata only (title, image, site): no price, but better than nothing
+  [u => fetch("https://api.microlink.io/?url=" + encodeURIComponent(u)).then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>{
+      const d = j && j.data || {};
+      if (!d.title) return "";
+      return `<html><head><meta property="og:title" content="${esc(d.title)}"><meta property="og:image" content="${esc(d.image&&d.image.url)}"><meta property="og:site_name" content="${esc(d.publisher)}"></head><body>${"&nbsp;".repeat(400)}</body></html>`;
+    }), 15000],
 ];
 function okText(r){ return r.ok ? r.text() : Promise.reject(r.status); }
 function withTimeout(p, ms){ return Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej("timeout"), ms))]); }
 
 async function fetchProduct(url){
   let best = null;
-  for (const relay of RELAYS){
+  for (const [relay, ms] of RELAYS){
     try{
-      const html = await withTimeout(relay(url), 12000);
+      const html = await withTimeout(relay(url), ms);
       if (looksBlocked(html)) continue;
       const r = extract(html, url);
       const score = (r.name?1:0) + (r.price!=null?2:0) + (r.image?1:0);
@@ -516,7 +523,7 @@ $("addForm").addEventListener("submit", async e=>{
   e.preventDefault();
   const url = normalizeUrl($("urlInput").value);
   if (!url){ setStatus("Questo non sembra un link valido. Copia l'indirizzo completo, che inizia con https://", true); return; }
-  $("addBtn").disabled = true; setStatus("Leggo la pagina del prodotto…");
+  $("addBtn").disabled = true; setStatus("Leggo la pagina del prodotto… può volerci qualche secondo.");
   const host = hostOf(url);
   let got = null;
   try{ got = await fetchProduct(url); }catch(err){}

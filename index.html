@@ -461,16 +461,16 @@ function inPeriod(dateStr){
 const PERIOD_LABEL = {all:"tutti", month:"questo mese", lastmonth:"mese scorso", year:"quest'anno"};
 
 const HOME = "Casa";
-const UNS = id => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=640&h=480&q=70`;
+const ROOM_IMG = name => `img/ambienti/${name}.jpg`; // foto da Unsplash, salvate qui per funzionare anche offline
 const ROOMS = [
-  {id:"", name:"Tutta la casa", img:"photo-1600596542815-ffad4c1539a9"},
-  {id:"soggiorno", name:"Soggiorno", img:"photo-1583847268964-b28dc8f51f92"},
-  {id:"cucina", name:"Cucina", img:"photo-1556911220-bff31c812dba"},
-  {id:"camera", name:"Camera da letto", img:"photo-1560185893-a55cbc8c57e8"},
-  {id:"bagno", name:"Bagno", img:"photo-1584622650111-993a426fbf0a"},
-  {id:"gaming", name:"Gaming room", img:"photo-1616588589676-62b3bd4ff6d2"},
-  {id:"giardino", name:"Giardino", img:"photo-1591857177580-dc82b9ac4e1e"},
-  {id:"balconi", name:"Balconi e terrazzi", img:"photo-1560448205-d82bf18b9bcf"},
+  {id:"", name:"Tutta la casa", img:"casa"},
+  {id:"soggiorno", name:"Soggiorno", img:"soggiorno"},
+  {id:"cucina", name:"Cucina", img:"cucina"},
+  {id:"camera", name:"Camera da letto", img:"camera"},
+  {id:"bagno", name:"Bagno", img:"bagno"},
+  {id:"gaming", name:"Gaming room", img:"gaming"},
+  {id:"giardino", name:"Giardino", img:"giardino"},
+  {id:"balconi", name:"Balconi e terrazzi", img:"balconi"},
 ];
 const roomName = id => (ROOMS.find(r=>r.id===id)||{}).name || "";
 function inHome(){ return state.section === HOME; }
@@ -754,7 +754,7 @@ function renderRooms(){
     const list = r.id ? homeItems.filter(i=>i.room===r.id) : homeItems;
     const b = document.createElement("button"); b.type = "button"; b.className = "room";
     b.setAttribute("aria-pressed", String(state.room === r.id));
-    const img = document.createElement("img"); img.alt = ""; img.loading = "lazy"; img.src = UNS(r.img);
+    const img = document.createElement("img"); img.alt = ""; img.loading = "lazy"; img.src = ROOM_IMG(r.img);
     img.onerror = () => img.remove();
     const l = document.createElement("span"); l.className = "lbl";
     const n = document.createElement("b"); n.textContent = r.name;

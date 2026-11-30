@@ -39,7 +39,23 @@ header.top{background:var(--accent);color:var(--accent-fg);
 @media (prefers-color-scheme:dark){header.top{background:var(--surface);color:var(--fg);border-bottom:1px solid var(--line)}}
 header.top .wrap{padding-block:12px 14px;display:flex;flex-direction:column;gap:6px}
 .brand{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.brand h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.01em}
+.brand h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.01em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brand .left{display:flex;align-items:center;gap:14px;flex:1;min-width:0}
+dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(320px,86vw);border-radius:0 16px 16px 0;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)}
+.drawer .menu{gap:4px}
+.drawer h2{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.sec{display:flex;align-items:center;gap:4px;border-radius:10px}
+.sec[aria-current=true]{background:var(--accent-soft)}
+.sec .go{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:10px;background:transparent;border:0;padding:12px;min-height:48px;cursor:pointer;text-align:left;border-radius:10px}
+.sec .go b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec .go span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sec .x{background:transparent;border:0;color:var(--muted);padding:10px;cursor:pointer;border-radius:8px;font-size:18px;line-height:1}
+.sec-confirm{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;padding:4px 12px 10px}
+.sec-confirm .btn{min-height:36px;padding:0 12px}
+.newsec{display:flex;gap:6px;margin-top:8px}
+.newsec .btn{flex:none}
+.drawer hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 .iconbtn{background:transparent;border:0;padding:8px;margin:-8px;border-radius:8px;cursor:pointer;color:inherit;display:inline-flex}
 .iconbtn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 header.top .iconbtn:focus-visible{outline-color:currentColor}
@@ -110,7 +126,12 @@ dialog::backdrop{background:rgba(5,10,20,.5)}
 <header class="top">
   <div class="wrap">
     <div class="brand">
-      <h1>I miei acquisti</h1>
+      <div class="left">
+        <button class="iconbtn" id="navBtn" aria-label="Apri il menu delle sezioni">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <h1 id="pageTitle">I miei acquisti</h1>
+      </div>
       <button class="iconbtn" id="menuBtn" aria-label="Backup e impostazioni">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>
       </button>
@@ -172,6 +193,7 @@ dialog::backdrop{background:rgba(5,10,20,.5)}
       <div class="field"><label for="fPrice">Prezzo (€)</label><input type="text" id="fPrice" inputmode="decimal" placeholder="0,00"></div>
       <div class="field"><label for="fDate">Data acquisto</label><input type="date" id="fDate" required></div>
     </div>
+    <div class="field"><label for="fSection">Sezione</label><select id="fSection"></select></div>
     <div class="field"><label for="fStore">Negozio</label><input type="text" id="fStore" list="storeList"><datalist id="storeList"></datalist></div>
     <div class="field"><label for="fImage">Link immagine (facoltativo)</label><input type="url" id="fImage" placeholder="https://…"></div>
     <div class="field"><label for="fUrl">Link prodotto</label><input type="url" id="fUrl" placeholder="https://…"></div>
@@ -183,6 +205,19 @@ dialog::backdrop{background:rgba(5,10,20,.5)}
       <button type="submit" class="btn primary" id="saveBtn">Salva</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="navDlg" class="drawer" aria-label="Sezioni">
+  <div class="menu">
+    <h2>Sezioni</h2>
+    <div id="secList"></div>
+    <form class="newsec" id="newSecForm" autocomplete="off">
+      <input type="text" id="newSecName" placeholder="Nuova sezione" maxlength="40" aria-label="Nome della nuova sezione">
+      <button class="btn ghost" type="submit">Aggiungi</button>
+    </form>
+    <hr>
+    <button class="btn ghost" id="navBackup" type="button">Backup</button>
+  </div>
 </dialog>
 
 <dialog id="menuDlg">
@@ -207,6 +242,10 @@ const KEY = "acquisti.v1";
 let items = [];
 function load(){ try{ items = JSON.parse(localStorage.getItem(KEY)) || []; }catch(e){ items = []; } }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(items)); }catch(e){ toast("Impossibile salvare: memoria piena o bloccata"); } }
+const SEC_KEY = "acquisti.sections";
+let sections = ["Casa"];
+function loadSections(){ try{ const v = JSON.parse(localStorage.getItem(SEC_KEY)); if (Array.isArray(v)) sections = v.filter(x=>typeof x==="string"); }catch(e){} }
+function saveSections(){ try{ localStorage.setItem(SEC_KEY, JSON.stringify(sections)); }catch(e){} }
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 
 // ---------- formatting ----------
@@ -393,9 +432,9 @@ async function fetchProduct(url){
 
 // ---------- UI ----------
 const $ = id => document.getElementById(id);
-const state = { period: "all", q: "", store: "", sort: "date-desc", editing: null };
+const state = { period: "all", q: "", store: "", sort: "date-desc", section: "", editing: null };
 try{ Object.assign(state, JSON.parse(localStorage.getItem("acquisti.ui")) || {}); state.editing = null; }catch(e){}
-function saveUi(){ try{ localStorage.setItem("acquisti.ui", JSON.stringify({period:state.period,store:state.store,sort:state.sort})); }catch(e){} }
+function saveUi(){ try{ localStorage.setItem("acquisti.ui", JSON.stringify({period:state.period,store:state.store,sort:state.sort,section:state.section})); }catch(e){} }
 
 function inPeriod(dateStr){
   if (state.period === "all") return true;
@@ -407,9 +446,10 @@ function inPeriod(dateStr){
 }
 const PERIOD_LABEL = {all:"tutti", month:"questo mese", lastmonth:"mese scorso", year:"quest'anno"};
 
+function inSection(it){ return !state.section || it.section === state.section; }
 function filtered(){
   const q = state.q.trim().toLowerCase();
-  let out = items.filter(it => inPeriod(it.date)
+  let out = items.filter(it => inSection(it) && inPeriod(it.date)
     && (!state.store || it.store === state.store)
     && (!q || (it.name+" "+it.store).toLowerCase().includes(q)));
   const [k, dir] = state.sort.split("-");
@@ -436,6 +476,10 @@ function thumbEl(it, cls){
 function letterThumb(it, cls){ const d = document.createElement("div"); d.className = cls || "thumb"; d.textContent = (it.store || it.name || "?").trim().charAt(0).toUpperCase(); return d; }
 
 function render(){
+  if (state.section && !sections.includes(state.section)) state.section = "";
+  $("pageTitle").textContent = state.section || "I miei acquisti";
+  document.querySelector('label[for="urlInput"]').textContent = state.section ? `Aggiungi un acquisto in ${state.section}` : "Aggiungi un acquisto";
+  renderSections();
   // chips & selects
   document.querySelectorAll("#periodChips .chip").forEach(c=>c.setAttribute("aria-pressed", String(c.dataset.p===state.period)));
   const stores = [...new Set(items.map(i=>i.store).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"it"));
@@ -451,7 +495,7 @@ function render(){
   const filtersOn = state.q || state.store;
   $("totalLabel").textContent = `Totale · ${PERIOD_LABEL[state.period]}${state.store ? " · "+state.store : ""}${state.q ? " · ricerca" : ""}`;
   const now = new Date();
-  const monthTot = sumEur(items.filter(i=>{ const d=parseDate(i.date); return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth(); }));
+  const monthTot = sumEur(items.filter(i=>inSection(i)).filter(i=>{ const d=parseDate(i.date); return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth(); }));
   const missing = list.filter(i=>i.price==null).length;
   const other = list.filter(i=>i.price!=null && i.currency && i.currency!=="EUR").length;
   const extra = [`<b>${list.length}</b> ${list.length===1?"acquisto":"acquisti"}`];
@@ -462,6 +506,12 @@ function render(){
 
   const area = $("listArea");
   area.replaceChildren();
+  if (state.section && !items.some(inSection)){
+    const d = document.createElement("div"); d.className = "card empty";
+    const st = document.createElement("strong"); st.textContent = `Nessun acquisto in ${state.section}`;
+    d.append(st, "Gli acquisti che aggiungi mentre sei in questa sezione finiscono qui. Puoi anche spostarne uno esistente dalla sua scheda.");
+    area.append(d); return;
+  }
   if (!items.length){
     area.innerHTML = `<div class="card empty"><strong>Nessun acquisto ancora</strong>Incolla qui sopra il link di qualcosa che hai comprato: nome, prezzo e foto si compilano da soli.</div>`;
     return;
@@ -535,7 +585,7 @@ $("addForm").addEventListener("submit", async e=>{
     currency: (got && got.currency) || "EUR",
     image: (got && got.image) || "",
     store: STORE_NAMES[host] || (got && got.store && got.store.length <= 30 ? got.store : "") || storeFromHost(host),
-    date: today()
+    date: today(), section: state.section
   };
   if (draft.store && draft.name){
     // drop a trailing " - IKEA Italia" / " | Zalando" style suffix
@@ -549,7 +599,7 @@ $("addForm").addEventListener("submit", async e=>{
 });
 $("manualBtn").addEventListener("click", ()=>{
   const url = normalizeUrl($("urlInput").value);
-  openEdit({id:null, url, name: url ? nameFromUrl(url) : "", price:null, currency:"EUR", image:"", store: url ? storeFromHost(hostOf(url)) : "", date: today()}, true);
+  openEdit({id:null, url, name: url ? nameFromUrl(url) : "", price:null, currency:"EUR", image:"", store: url ? storeFromHost(hostOf(url)) : "", date: today(), section: state.section}, true);
 });
 
 // ---------- edit dialog ----------
@@ -560,6 +610,10 @@ function openEdit(it, isNew){
   $("editTitle").textContent = state.editing.isNew ? "Controlla e salva" : "Modifica acquisto";
   $("fName").value = it.name || ""; $("fPrice").value = fmtInputPrice(it.price);
   $("fDate").value = it.date || today(); $("fStore").value = it.store || "";
+  const fs = $("fSection");
+  const opts = [...sections]; if (it.section && !opts.includes(it.section)) opts.push(it.section);
+  fs.replaceChildren(new Option("Nessuna sezione",""), ...opts.map(x=>new Option(x,x)));
+  fs.value = it.section || "";
   $("fImage").value = it.image || ""; $("fUrl").value = it.url || "";
   $("fPrice").previousElementSibling.textContent = it.currency && it.currency!=="EUR" ? `Prezzo (${it.currency})` : "Prezzo (€)";
   updatePreview();
@@ -587,7 +641,7 @@ $("editForm").addEventListener("submit", e=>{
   const rec = {
     id: ed.id || uid(), created: ed.created || Date.now(),
     name: $("fName").value.trim(), price, currency: ed.currency || "EUR",
-    date: $("fDate").value || today(), store: $("fStore").value.trim(),
+    date: $("fDate").value || today(), store: $("fStore").value.trim(), section: $("fSection").value,
     image: /^https?:\/\//i.test($("fImage").value.trim()) ? $("fImage").value.trim() : "",
     url: /^https?:\/\//i.test($("fUrl").value.trim()) ? $("fUrl").value.trim() : ""
   };
@@ -625,11 +679,11 @@ $("menuBtn").addEventListener("click", ()=>{
   $("menuDlg").showModal();
 });
 $("menuClose").addEventListener("click", ()=>$("menuDlg").close());
-$("expJson").addEventListener("click", ()=> download(`acquisti-${today()}.json`, JSON.stringify({app:"acquisti", version:1, exported:new Date().toISOString(), items}, null, 2), "application/json"));
+$("expJson").addEventListener("click", ()=> download(`acquisti-${today()}.json`, JSON.stringify({app:"acquisti", version:1, exported:new Date().toISOString(), sections, items}, null, 2), "application/json"));
 $("expCsv").addEventListener("click", ()=>{
   const esc = v => `"${String(v??"").replace(/"/g,'""')}"`;
-  const rows = [["Data","Nome","Negozio","Prezzo","Valuta","Link"].map(esc).join(";")];
-  [...items].sort((a,b)=>a.date<b.date?-1:1).forEach(i=>rows.push([i.date,i.name,i.store,i.price==null?"":String(i.price).replace(".",","),i.currency||"EUR",i.url].map(esc).join(";")));
+  const rows = [["Data","Nome","Sezione","Negozio","Prezzo","Valuta","Link"].map(esc).join(";")];
+  [...items].sort((a,b)=>a.date<b.date?-1:1).forEach(i=>rows.push([i.date,i.name,i.section||"",i.store,i.price==null?"":String(i.price).replace(".",","),i.currency||"EUR",i.url].map(esc).join(";")));
   download(`acquisti-${today()}.csv`, "﻿"+rows.join("\r\n"), "text/csv");
 });
 $("impFile").addEventListener("change", async e=>{
@@ -641,19 +695,74 @@ $("impFile").addEventListener("change", async e=>{
     const have = new Set(items.map(i=>i.id)); let n = 0;
     for (const r of arr){
       if (!r || typeof r !== "object" || !r.date) continue;
-      const rec = {id: String(r.id||uid()), created: r.created||Date.now(), name: String(r.name||""), price: parsePrice(r.price), currency: String(r.currency||"EUR").slice(0,3), date: String(r.date).slice(0,10), store: String(r.store||""), image: /^https?:\/\//.test(r.image||"")?r.image:"", url: /^https?:\/\//.test(r.url||"")?r.url:""};
+      const rec = {id: String(r.id||uid()), created: r.created||Date.now(), name: String(r.name||""), price: parsePrice(r.price), currency: String(r.currency||"EUR").slice(0,3), date: String(r.date).slice(0,10), store: String(r.store||""), section: String(r.section||""), image: /^https?:\/\//.test(r.image||"")?r.image:"", url: /^https?:\/\//.test(r.url||"")?r.url:""};
       if (have.has(rec.id)) continue; items.push(rec); have.add(rec.id); n++;
     }
-    save(); render(); $("menuDlg").close(); toast(`${n} acquisti importati`);
+    for (const r of arr){ if (r && r.section && !sections.includes(String(r.section))) sections.push(String(r.section)); }
+    if (data && Array.isArray(data.sections)) for (const x of data.sections){ if (typeof x==="string" && !sections.includes(x)) sections.push(x); }
+    saveSections(); save(); render(); $("menuDlg").close(); toast(`${n} acquisti importati`);
   }catch(err){ toast("File non valido: scegli un backup esportato da questa app"); }
   e.target.value = "";
 });
+
+// ---------- sections menu ----------
+let secPendingDelete = null;
+function renderSections(){
+  const box = $("secList"); box.replaceChildren();
+  const row = (label, value, list, deletable) => {
+    const wrap = document.createElement("div");
+    const r = document.createElement("div"); r.className = "sec"; r.setAttribute("aria-current", String(state.section === value));
+    const go = document.createElement("button"); go.type = "button"; go.className = "go";
+    const b = document.createElement("b"); b.textContent = label;
+    const sp = document.createElement("span"); sp.textContent = `${list.length} · ${eur.format(sumEur(list))}`;
+    go.append(b, sp);
+    go.addEventListener("click", ()=>{ state.section = value; secPendingDelete = null; saveUi(); render(); $("navDlg").close(); window.scrollTo(0,0); });
+    r.append(go);
+    if (deletable){
+      const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "×";
+      x.setAttribute("aria-label", `Elimina la sezione ${label}`);
+      x.addEventListener("click", ()=>{ secPendingDelete = value; renderSections(); });
+      r.append(x);
+    }
+    wrap.append(r);
+    if (deletable && secPendingDelete === value){
+      const c = document.createElement("div"); c.className = "sec-confirm";
+      const yes = document.createElement("button"); yes.type = "button"; yes.className = "btn danger"; yes.textContent = "Elimina sezione";
+      const no = document.createElement("button"); no.type = "button"; no.className = "btn ghost"; no.textContent = "Annulla";
+      c.append(list.length ? `Gli acquisti (${list.length}) restano, senza sezione.` : "Eliminare la sezione?", yes, no);
+      yes.addEventListener("click", ()=>{
+        sections = sections.filter(s=>s!==value); saveSections();
+        items.forEach(i=>{ if (i.section === value) i.section = ""; }); save();
+        if (state.section === value) state.section = "";
+        secPendingDelete = null; saveUi(); render(); toast(`Sezione ${value} eliminata`);
+      });
+      no.addEventListener("click", ()=>{ secPendingDelete = null; renderSections(); });
+      wrap.append(c);
+    }
+    box.append(wrap);
+  };
+  row("Tutti gli acquisti", "", items, false);
+  for (const s of sections) row(s, s, items.filter(i=>i.section===s), true);
+}
+$("navBtn").addEventListener("click", ()=>{ secPendingDelete = null; renderSections(); $("navDlg").showModal(); });
+$("navDlg").addEventListener("click", e=>{ if (e.target === $("navDlg")) $("navDlg").close(); });
+$("newSecForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  const name = $("newSecName").value.trim().replace(/\s+/g," ");
+  if (!name) return;
+  const existing = sections.find(s=>s.toLowerCase()===name.toLowerCase());
+  if (!existing){ sections.push(name); saveSections(); }
+  $("newSecName").value = "";
+  state.section = existing || name; saveUi(); render(); $("navDlg").close();
+  toast(existing ? `Sezione ${existing}` : `Sezione ${name} creata`);
+});
+$("navBackup").addEventListener("click", ()=>{ $("navDlg").close(); $("menuBtn").click(); });
 
 let toastT;
 function toast(msg){ const t=$("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(()=>t.hidden=true, 2600); }
 
 // ---------- share target (Android) & start ----------
-load();
+load(); loadSections();
 const params = new URLSearchParams(location.search);
 const shared = params.get("url") || params.get("text") || params.get("title");
 if (shared){

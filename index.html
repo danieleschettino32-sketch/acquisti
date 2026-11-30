@@ -404,6 +404,12 @@ function extract(html, url){
   if (!r.name && doc.title) r.name = doc.title.trim();
   if (!r.image){ const im = doc.querySelector("#landingImage, #imgBlkFront"); if (im) r.image = im.getAttribute("data-old-hires") || im.getAttribute("src") || ""; }
   r.store = meta("og:site_name","application-name") || "";
+  // Amazon shows prices without VAT when the reader is outside the EU (our relay is): add the VAT back
+  const vat = {"amazon.it":22, "amazon.de":19, "amazon.fr":20, "amazon.es":21, "amazon.nl":21, "amazon.be":21}[hostOf(url)];
+  const loc = (doc.querySelector("#glow-ingress-line2, #nav-global-location-slot") || {}).textContent || "";
+  if (vat && r.price && loc.trim() && !/ital|deutsch|german|fran|espa|spain|nederland|belgi/i.test(loc)){
+    r.price = addVat(r.price, vat); r.vatAdded = vat;
+  }
   r.name = cleanName(r.name, r.store);
   r.image = absUrl(r.image, url);
   if (r.currency) r.currency = String(r.currency).toUpperCase().slice(0,3);
@@ -418,6 +424,15 @@ function cleanName(name, store){
   if (store){ const esc = store.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); n = n.replace(new RegExp(`\\s*[|\\-–—:]\\s*${esc}\\s*$`,"i"),""); }
   n = n.replace(/\s*[|–—]\s*[^|–—]{2,30}$/,(m)=> n.length > 40 ? "" : m);
   return n.slice(0,200);
+}
+// Finds the VAT-inclusive price whose net value rounds to `net`, preferring prices ending in 9 cents (19,99 rather than 20,00)
+function addVat(net, rate){
+  const f = 1 + rate/100, base = Math.round(net * f * 100);
+  const ok = [];
+  for (let c = base - 3; c <= base + 3; c++){ if (Math.round(c / f) === Math.round(net*100)) ok.push(c); }
+  if (!ok.length) return Math.round(net * f * 100) / 100;
+  const pick = ok.find(c => c % 10 === 9) ?? ok.find(c => c % 10 === 0) ?? ok[0];
+  return pick / 100;
 }
 function looksBlocked(html){
   if (!html || html.length < 400) return true;
@@ -635,6 +650,7 @@ $("addForm").addEventListener("submit", async e=>{
   }
   if (!got) setStatus("Il sito non ha permesso di leggere la pagina. Ho compilato quello che si ricava dal link: controlla nome e prezzo.", true);
   else if (got.price == null) setStatus("Prezzo non trovato sulla pagina: inseriscilo tu.", true);
+  else if (got.vatAdded) setStatus(`Amazon ha mostrato il prezzo senza IVA: ho aggiunto il ${got.vatAdded}%. Controlla che corrisponda.`, true);
   else setStatus("");
   openEdit(draft, true);
 });

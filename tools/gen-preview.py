@@ -20,6 +20,11 @@ body = body.replace("<main>", banner + "\n<main>", 1)
 sw = 'if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(()=>{});'
 assert sw in body
 body = body.replace(sw, "")
+# The preview can't reach other sites: skip the relays and say so plainly
+blocked = 'if (!got) setStatus("Il sito non ha permesso di leggere la pagina.'
+assert blocked in body
+body = body.replace(blocked, 'if (!got) setStatus("Questa è l\'anteprima dentro Claude e qui i siti non si possono leggere: foto e prezzo arrivano da soli solo nell\'app su danieleschettino32-sketch.github.io/acquisti. Qui inseriscili tu.", true); else if (false) setStatus("')
+body = body.replace("async function fetchProduct(url){", "async function fetchProduct(url){ return null;")
 body = body.replace('const KEY = "acquisti.v1";', 'const KEY = "acquisti.preview.v1";')
 imgs = {p.stem: "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).decode() for p in (root / "img/ambienti").glob("*.jpg")}
 a = "const ROOM_IMG = name => `img/ambienti/${name}.jpg`;"

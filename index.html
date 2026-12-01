@@ -444,7 +444,8 @@ function addVat(net, rate){
 function looksBlocked(html){
   if (!html || html.length < 400) return true;
   // bot walls are small pages; big product pages may mention "captcha" in scripts, so only scan the head of those
-  const sample = html.length < 100000 ? html : html.slice(0, 8000);
+  // (real shops like Weisshaus load a captcha script on every page, so for big pages look only at the title)
+  const sample = html.length < 100000 ? html : ((html.match(/<title[^>]*>([^<]*)/i) || ["",""])[1]);
   return /captcha|robot check|are you a human|verify you are human|attention required|access denied|enable javascript and cookies|_?cf_chl|just a moment\.\.\.|impossibile trovare la pagina|pagina non trovata|page not found|404 not found/i.test(sample);
 }
 

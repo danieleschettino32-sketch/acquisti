@@ -302,7 +302,7 @@ function parsePrice(v){
 
 // ---------- extraction ----------
 function hostOf(url){ try{ return new URL(url).hostname.replace(/^www\d?\./,"").replace(/^m\./,""); }catch(e){ return ""; } }
-const STORE_NAMES = {"amazon.it":"Amazon","amazon.com":"Amazon","amazon.de":"Amazon","amazon.fr":"Amazon","amazon.es":"Amazon","amzn.eu":"Amazon","amzn.to":"Amazon","ebay.it":"eBay","ebay.com":"eBay","zalando.it":"Zalando","ikea.com":"IKEA","mediaworld.it":"MediaWorld","unieuro.it":"Unieuro","decathlon.it":"Decathlon","aliexpress.com":"AliExpress","it.aliexpress.com":"AliExpress","temu.com":"Temu","shein.com":"SHEIN","it.shein.com":"SHEIN","euronics.it":"Euronics","leroymerlin.it":"Leroy Merlin","zara.com":"Zara","hm.com":"H&M","apple.com":"Apple","etsy.com":"Etsy","vinted.it":"Vinted","subito.it":"Subito","feltrinelli.it":"Feltrinelli","ibs.it":"IBS","weisshaus.it":"Weisshaus","weisshaus.de":"Weisshaus"};
+const STORE_NAMES = {"amazon.it":"Amazon","amazon.com":"Amazon","amazon.de":"Amazon","amazon.fr":"Amazon","amazon.es":"Amazon","amzn.eu":"Amazon","amzn.to":"Amazon","ebay.it":"eBay","ebay.com":"eBay","zalando.it":"Zalando","ikea.com":"IKEA","mediaworld.it":"MediaWorld","unieuro.it":"Unieuro","decathlon.it":"Decathlon","aliexpress.com":"AliExpress","it.aliexpress.com":"AliExpress","temu.com":"Temu","shein.com":"SHEIN","it.shein.com":"SHEIN","euronics.it":"Euronics","leroymerlin.it":"Leroy Merlin","zara.com":"Zara","hm.com":"H&M","apple.com":"Apple","etsy.com":"Etsy","vinted.it":"Vinted","subito.it":"Subito","feltrinelli.it":"Feltrinelli","ibs.it":"IBS","weisshaus.it":"Weisshaus","weisshaus.de":"Weisshaus","labottegadelgin.com":"La Bottega del Gin"};
 function storeFromHost(h){
   if (!h) return "";
   if (STORE_NAMES[h]) return STORE_NAMES[h];
@@ -419,6 +419,8 @@ function extract(html, url){
   }
   r.name = cleanName(r.name, r.store);
   r.image = absUrl(r.image, url);
+  // Shopify shops serve 1920px photos: ask for a lighter one
+  if (/\/cdn\/shop\/|cdn\.shopify\.com/.test(r.image)){ try{ const u = new URL(r.image); u.searchParams.set("width","600"); r.image = u.href; }catch(e){} }
   if (r.currency) r.currency = String(r.currency).toUpperCase().slice(0,3);
   if (!(r.price > 0) || r.price > 1000000) r.price = null;   // 0 = out of stock / no price
   return r;

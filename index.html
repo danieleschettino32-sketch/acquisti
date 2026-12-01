@@ -302,7 +302,7 @@ function parsePrice(v){
 
 // ---------- extraction ----------
 function hostOf(url){ try{ return new URL(url).hostname.replace(/^www\d?\./,"").replace(/^m\./,""); }catch(e){ return ""; } }
-const STORE_NAMES = {"amazon.it":"Amazon","amazon.com":"Amazon","amazon.de":"Amazon","amazon.fr":"Amazon","amazon.es":"Amazon","amzn.eu":"Amazon","amzn.to":"Amazon","ebay.it":"eBay","ebay.com":"eBay","zalando.it":"Zalando","ikea.com":"IKEA","mediaworld.it":"MediaWorld","unieuro.it":"Unieuro","decathlon.it":"Decathlon","aliexpress.com":"AliExpress","it.aliexpress.com":"AliExpress","temu.com":"Temu","shein.com":"SHEIN","it.shein.com":"SHEIN","euronics.it":"Euronics","leroymerlin.it":"Leroy Merlin","zara.com":"Zara","hm.com":"H&M","apple.com":"Apple","etsy.com":"Etsy","vinted.it":"Vinted","subito.it":"Subito","feltrinelli.it":"Feltrinelli","ibs.it":"IBS","weisshaus.it":"Weisshaus","weisshaus.de":"Weisshaus","labottegadelgin.com":"La Bottega del Gin","shop.rivoldrink.it":"Rivoldrink","rivoldrink.it":"Rivoldrink"};
+const STORE_NAMES = {"amazon.it":"Amazon","amazon.com":"Amazon","amazon.de":"Amazon","amazon.fr":"Amazon","amazon.es":"Amazon","amzn.eu":"Amazon","amzn.to":"Amazon","ebay.it":"eBay","ebay.com":"eBay","zalando.it":"Zalando","ikea.com":"IKEA","mediaworld.it":"MediaWorld","unieuro.it":"Unieuro","decathlon.it":"Decathlon","aliexpress.com":"AliExpress","it.aliexpress.com":"AliExpress","temu.com":"Temu","shein.com":"SHEIN","it.shein.com":"SHEIN","euronics.it":"Euronics","leroymerlin.it":"Leroy Merlin","zara.com":"Zara","hm.com":"H&M","apple.com":"Apple","etsy.com":"Etsy","vinted.it":"Vinted","subito.it":"Subito","feltrinelli.it":"Feltrinelli","ibs.it":"IBS","weisshaus.it":"Weisshaus","weisshaus.de":"Weisshaus","labottegadelgin.com":"La Bottega del Gin","shop.rivoldrink.it":"Rivoldrink","rivoldrink.it":"Rivoldrink","bernabei.it":"Bernabei"};
 function storeFromHost(h){
   if (!h) return "";
   if (STORE_NAMES[h]) return STORE_NAMES[h];
@@ -634,11 +634,11 @@ function render(){
 function normalizeUrl(raw){
   let s = (raw||"").trim();
   const m = s.match(/https?:\/\/[^\s<>"']+/i);   // shared text often contains words + link
-  if (m) s = m[0];
+  if (m) s = m[0].replace(/&amp;/g, "&");
   else if (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(s)) s = "https://" + s;
   try{
     const u = new URL(s);
-    ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","fbclid","ref","ref_","tag","psc","smid","pd_rd_w","pd_rd_r","pd_rd_wg","pf_rd_p","pf_rd_r","content-id","sp_csd","th"].forEach(k=>u.searchParams.delete(k));
+    ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","gbraid","wbraid","gad_source","gad_campaignid","msclkid","fbclid","ref","ref_","tag","psc","smid","pd_rd_w","pd_rd_r","pd_rd_wg","pf_rd_p","pf_rd_r","content-id","sp_csd","th"].forEach(k=>u.searchParams.delete(k));
     return u.href;
   }catch(e){ return ""; }
 }

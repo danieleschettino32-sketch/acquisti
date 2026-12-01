@@ -209,6 +209,7 @@ dialog::backdrop{background:rgba(5,10,20,.5)}
     </div>
     <div class="field"><label for="fSection">Sezione</label><select id="fSection"></select></div>
     <div class="field" id="fRoomField" hidden><label for="fRoom">Ambiente</label><select id="fRoom"></select></div>
+    <div class="field" id="fSubField" hidden><label for="fSub">Zona</label><select id="fSub"></select></div>
     <div class="field"><label for="fStore">Negozio</label><input type="text" id="fStore" list="storeList"><datalist id="storeList"></datalist></div>
     <div class="field"><label for="fImage">Foto del prodotto (facoltativa)</label>
       <div class="row"><input type="text" id="fImage" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Link dell'immagine, oppure scegli una foto">
@@ -478,9 +479,9 @@ async function fetchProduct(url){
 
 // ---------- UI ----------
 const $ = id => document.getElementById(id);
-const state = { period: "all", q: "", store: "", sort: "date-desc", section: "", room: "", editing: null };
+const state = { period: "all", q: "", store: "", sort: "date-desc", section: "", room: "", sub: "", editing: null };
 try{ Object.assign(state, JSON.parse(localStorage.getItem("acquisti.ui")) || {}); state.editing = null; }catch(e){}
-function saveUi(){ try{ localStorage.setItem("acquisti.ui", JSON.stringify({period:state.period,store:state.store,sort:state.sort,section:state.section,room:state.room})); }catch(e){} }
+function saveUi(){ try{ localStorage.setItem("acquisti.ui", JSON.stringify({period:state.period,store:state.store,sort:state.sort,section:state.section,room:state.room,sub:state.sub})); }catch(e){} }
 
 function inPeriod(dateStr){
   if (state.period === "all") return true;
@@ -496,7 +497,7 @@ const HOME = "Casa";
 const ROOM_IMG = name => `img/ambienti/${name}.jpg`; // foto da Unsplash, salvate qui per funzionare anche offline
 const ROOMS = [
   {id:"", name:"Tutta la casa", img:"casa"},
-  {id:"soggiorno", name:"Soggiorno", img:"soggiorno"},
+  {id:"soggiorno", name:"Soggiorno", img:"soggiorno", all:"Tutto il soggiorno", subs:[{id:"bar", name:"Bar", img:"bar"}]},
   {id:"cucina", name:"Cucina", img:"cucina"},
   {id:"camera", name:"Camera da letto", img:"camera"},
   {id:"bagno", name:"Bagno", img:"bagno"},
@@ -505,8 +506,11 @@ const ROOMS = [
   {id:"balconi", name:"Balconi e terrazzi", img:"balconi"},
 ];
 const roomName = id => (ROOMS.find(r=>r.id===id)||{}).name || "";
+const roomSubs = id => (ROOMS.find(r=>r.id===id)||{}).subs || [];
+const subName = (room, sub) => (roomSubs(room).find(x=>x.id===sub)||{}).name || "";
+const placeName = (room, sub) => [roomName(room), subName(room, sub)].filter(Boolean).join(" › ");
 function inHome(){ return state.section === HOME; }
-function inSection(it){ return (!state.section || it.section === state.section) && (!inHome() || !state.room || it.room === state.room); }
+function inSection(it){ return (!state.section || it.section === state.section) && (!inHome() || !state.room || it.room === state.room) && (!inHome() || !state.sub || it.sub === state.sub); }
 function filtered(){
   const q = state.q.trim().toLowerCase();
   let out = items.filter(it => inSection(it) && inPeriod(it.date)
@@ -538,9 +542,10 @@ function letterThumb(it, cls){ const d = document.createElement("div"); d.classN
 function render(){
   if (state.section && !sections.includes(state.section)) state.section = "";
   if (!inHome()) state.room = "";
-  $("pageTitle").textContent = inHome() && state.room ? `Casa · ${roomName(state.room)}` : (state.section || "I miei acquisti");
+  if (!subName(state.room, state.sub)) state.sub = "";
+  $("pageTitle").textContent = inHome() && state.room ? `${roomName(state.room)}${state.sub ? " · "+subName(state.room, state.sub) : ""}` : (state.section || "I miei acquisti");
   renderRooms();
-  document.querySelector('label[for="urlInput"]').textContent = state.section ? `Aggiungi un acquisto in ${state.section}` : "Aggiungi un acquisto";
+  document.querySelector('label[for="urlInput"]').textContent = state.section ? `Aggiungi un acquisto in ${inHome() && state.room ? (subName(state.room, state.sub) || roomName(state.room)) : state.section}` : "Aggiungi un acquisto";
   renderSections();
   // chips & selects
   document.querySelectorAll("#periodChips .chip").forEach(c=>c.setAttribute("aria-pressed", String(c.dataset.p===state.period)));
@@ -570,7 +575,7 @@ function render(){
   area.replaceChildren();
   if (state.section && !items.some(inSection)){
     const d = document.createElement("div"); d.className = "card empty";
-    const st = document.createElement("strong"); st.textContent = `Nessun acquisto in ${inHome() && state.room ? roomName(state.room) : state.section}`;
+    const st = document.createElement("strong"); st.textContent = `Nessun acquisto in ${inHome() && state.room ? placeName(state.room, state.sub) : state.section}`;
     d.append(st, "Gli acquisti che aggiungi mentre sei in questa sezione finiscono qui. Puoi anche spostarne uno esistente dalla sua scheda.");
     area.append(d); return;
   }
@@ -647,7 +652,7 @@ $("addForm").addEventListener("submit", async e=>{
     currency: (got && got.currency) || "EUR",
     image: (got && got.image) || "",
     store: STORE_NAMES[host] || (got && got.store && got.store.length <= 30 ? got.store : "") || storeFromHost(host),
-    date: today(), section: state.section, room: inHome() ? state.room : ""
+    date: today(), section: state.section, room: inHome() ? state.room : "", sub: inHome() ? state.sub : ""
   };
   if (draft.store && draft.name){
     // drop a trailing " - IKEA Italia" / " | Zalando" style suffix
@@ -662,7 +667,7 @@ $("addForm").addEventListener("submit", async e=>{
 });
 $("manualBtn").addEventListener("click", ()=>{
   const url = normalizeUrl($("urlInput").value);
-  openEdit({id:null, url, name: url ? nameFromUrl(url) : "", price:null, currency:"EUR", image:"", store: url ? storeFromHost(hostOf(url)) : "", date: today(), section: state.section, room: inHome() ? state.room : ""}, true);
+  openEdit({id:null, url, name: url ? nameFromUrl(url) : "", price:null, currency:"EUR", image:"", store: url ? storeFromHost(hostOf(url)) : "", date: today(), section: state.section, room: inHome() ? state.room : "", sub: inHome() ? state.sub : ""}, true);
 });
 
 // ---------- edit dialog ----------
@@ -680,6 +685,7 @@ function openEdit(it, isNew){
   $("fRoom").replaceChildren(new Option("Nessun ambiente",""), ...ROOMS.filter(r=>r.id).map(r=>new Option(r.name,r.id)));
   $("fRoom").value = it.room || "";
   $("fRoomField").hidden = fs.value !== HOME;
+  fillSubs(it.sub || "");
   state.editing.photo = /^data:image\//.test(it.image||"") ? it.image : "";
   $("fImage").value = state.editing.photo ? "Foto dal telefono" : (it.image || ""); $("fUrl").value = it.url || "";
   $("fPrice").previousElementSibling.textContent = it.currency && it.currency!=="EUR" ? `Prezzo (${it.currency})` : "Prezzo (€)";
@@ -738,7 +744,7 @@ $("editForm").addEventListener("submit", e=>{
   const rec = {
     id: ed.id || uid(), created: ed.created || Date.now(),
     name: $("fName").value.trim(), price, currency: ed.currency || "EUR",
-    date: $("fDate").value || today(), store: $("fStore").value.trim(), section: $("fSection").value, room: $("fSection").value === HOME ? $("fRoom").value : "",
+    date: $("fDate").value || today(), store: $("fStore").value.trim(), section: $("fSection").value, room: $("fSection").value === HOME ? $("fRoom").value : "", sub: ($("fSection").value === HOME && !$("fSubField").hidden) ? $("fSub").value : "",
     image: imageFromForm(),
     url: /^https?:\/\//i.test($("fUrl").value.trim()) ? $("fUrl").value.trim() : ""
   };
@@ -780,7 +786,7 @@ $("expJson").addEventListener("click", ()=> download(`acquisti-${today()}.json`,
 $("expCsv").addEventListener("click", ()=>{
   const esc = v => `"${String(v??"").replace(/"/g,'""')}"`;
   const rows = [["Data","Nome","Sezione","Ambiente","Negozio","Prezzo","Valuta","Link"].map(esc).join(";")];
-  [...items].sort((a,b)=>a.date<b.date?-1:1).forEach(i=>rows.push([i.date,i.name,i.section||"",roomName(i.room),i.store,i.price==null?"":String(i.price).replace(".",","),i.currency||"EUR",i.url].map(esc).join(";")));
+  [...items].sort((a,b)=>a.date<b.date?-1:1).forEach(i=>rows.push([i.date,i.name,i.section||"",placeName(i.room, i.sub),i.store,i.price==null?"":String(i.price).replace(".",","),i.currency||"EUR",i.url].map(esc).join(";")));
   download(`acquisti-${today()}.csv`, "﻿"+rows.join("\r\n"), "text/csv");
 });
 $("impFile").addEventListener("change", async e=>{
@@ -792,7 +798,7 @@ $("impFile").addEventListener("change", async e=>{
     const have = new Set(items.map(i=>i.id)); let n = 0;
     for (const r of arr){
       if (!r || typeof r !== "object" || !r.date) continue;
-      const rec = {id: String(r.id||uid()), created: r.created||Date.now(), name: String(r.name||""), price: parsePrice(r.price), currency: String(r.currency||"EUR").slice(0,3), date: String(r.date).slice(0,10), store: String(r.store||""), section: String(r.section||""), room: ROOMS.some(x=>x.id && x.id===r.room) ? r.room : "", image: /^(https?:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(r.image||"")?r.image:"", url: /^https?:\/\//.test(r.url||"")?r.url:""};
+      const rec = {id: String(r.id||uid()), created: r.created||Date.now(), name: String(r.name||""), price: parsePrice(r.price), currency: String(r.currency||"EUR").slice(0,3), date: String(r.date).slice(0,10), store: String(r.store||""), section: String(r.section||""), room: ROOMS.some(x=>x.id && x.id===r.room) ? r.room : "", sub: subName(r.room, r.sub) ? r.sub : "", image: /^(https?:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(r.image||"")?r.image:"", url: /^https?:\/\//.test(r.url||"")?r.url:""};
       if (have.has(rec.id)) continue; items.push(rec); have.add(rec.id); n++;
     }
     for (const r of arr){ if (r && r.section && !sections.includes(String(r.section))) sections.push(String(r.section)); }
@@ -803,7 +809,14 @@ $("impFile").addEventListener("change", async e=>{
 });
 
 // ---------- rooms (Casa) ----------
-$("fSection").addEventListener("change", ()=>{ $("fRoomField").hidden = $("fSection").value !== HOME; });
+function fillSubs(selected){
+  const subs = $("fSection").value === HOME ? roomSubs($("fRoom").value) : [];
+  $("fSubField").hidden = !subs.length;
+  $("fSub").replaceChildren(new Option((ROOMS.find(r=>r.id===$("fRoom").value)||{}).all || "Tutto l'ambiente", ""), ...subs.map(x=>new Option(x.name, x.id)));
+  $("fSub").value = subs.some(x=>x.id===selected) ? selected : "";
+}
+$("fSection").addEventListener("change", ()=>{ $("fRoomField").hidden = $("fSection").value !== HOME; fillSubs($("fSub").value); });
+$("fRoom").addEventListener("change", ()=>fillSubs(""));
 function renderRooms(){
   const box = $("roomsArea");
   box.hidden = !inHome();
@@ -824,10 +837,32 @@ function renderRooms(){
     const n = document.createElement("b"); n.textContent = r.name;
     const c = document.createElement("span"); c.textContent = list.length ? `${list.length} · ${eur.format(sumEur(list))}` : "Nessun acquisto";
     l.append(n, c); b.append(img, l);
-    b.addEventListener("click", ()=>{ state.room = r.id; saveUi(); render(); });
+    b.addEventListener("click", ()=>{ state.room = r.id; state.sub = ""; saveUi(); render(); });
     grid.append(b);
   }
-  box.replaceChildren(head, grid);
+  const parts = [head, grid];
+  const subs = roomSubs(state.room);
+  if (subs.length){
+    const room = ROOMS.find(r=>r.id===state.room);
+    const roomItems = homeItems.filter(i=>i.room===state.room);
+    const h2 = document.createElement("div"); h2.className = "rooms-head";
+    const t2 = document.createElement("span"); t2.textContent = `Zone del ${room.name.toLowerCase()}`; h2.append(t2);
+    const g2 = document.createElement("div"); g2.className = "room-grid";
+    for (const x of [{id:"", name: room.all || room.name, img:room.img}, ...subs]){
+      const list = x.id ? roomItems.filter(i=>i.sub===x.id) : roomItems;
+      const b = document.createElement("button"); b.type = "button"; b.className = "room";
+      b.setAttribute("aria-pressed", String(state.sub === x.id));
+      const img = document.createElement("img"); img.alt = ""; img.loading = "lazy"; img.src = ROOM_IMG(x.img); img.onerror = () => img.remove();
+      const l = document.createElement("span"); l.className = "lbl";
+      const n = document.createElement("b"); n.textContent = x.name;
+      const c = document.createElement("span"); c.textContent = list.length ? `${list.length} · ${eur.format(sumEur(list))}` : "Nessun acquisto";
+      l.append(n, c); b.append(img, l);
+      b.addEventListener("click", ()=>{ state.sub = x.id; saveUi(); render(); });
+      g2.append(b);
+    }
+    parts.push(h2, g2);
+  }
+  box.replaceChildren(...parts);
 }
 
 // ---------- sections menu ----------
@@ -841,7 +876,7 @@ function renderSections(){
     const b = document.createElement("b"); b.textContent = label;
     const sp = document.createElement("span"); sp.textContent = `${list.length} · ${eur.format(sumEur(list))}`;
     go.append(b, sp);
-    go.addEventListener("click", ()=>{ state.section = value; state.room = ""; secPendingDelete = null; saveUi(); render(); $("navDlg").close(); window.scrollTo(0,0); });
+    go.addEventListener("click", ()=>{ state.section = value; state.room = ""; state.sub = ""; secPendingDelete = null; saveUi(); render(); $("navDlg").close(); window.scrollTo(0,0); });
     r.append(go);
     if (deletable){
       const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "×";
